@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f121a">
+<title>Trip Expense Tracker</title>
+<meta name="claude:search" content="Phone-first trip expense splitter in English with a dark, rounded card look. Add friends, log deposits and expenses by category, type a quick entry like diesel 3500, see stats, per-head cost and who owes whom. Similar to Splitwise or Trail Wallet style travel expense apps.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#0f121a;--card:#1a1f2b;--card2:#232a3a;--ink:#f2f4f8;--mute:#8b93a7;--line:#2a3142;--accent:#f43f5e;--accent-ink:#fff;--pos:#34d399;--neg:#fb923c;--shadow:0 10px 30px rgba(0,0,0,.45);--sky:#2b3560;--hill:#3b4a86}
+@media (prefers-color-scheme:light){:root{--bg:#f2f4f8;--card:#fff;--card2:#eef1f6;--ink:#141824;--mute:#6b7488;--line:#e2e6ee;--accent:#e11d48;--pos:#059669;--neg:#c2410c;--shadow:0 10px 30px rgba(20,24,36,.14);--sky:#cfd8f3;--hill:#aebbe6}}
+:root[data-theme=dark]{--bg:#0f121a;--card:#1a1f2b;--card2:#232a3a;--ink:#f2f4f8;--mute:#8b93a7;--line:#2a3142;--accent:#f43f5e;--accent-ink:#fff;--pos:#34d399;--neg:#fb923c;--shadow:0 10px 30px rgba(0,0,0,.45);--sky:#2b3560;--hill:#3b4a86;color-scheme:dark}
+:root[data-theme=light]{--bg:#f2f4f8;--card:#fff;--card2:#eef1f6;--ink:#141824;--mute:#6b7488;--line:#e2e6ee;--accent:#e11d48;--accent-ink:#fff;--pos:#059669;--neg:#c2410c;--shadow:0 10px 30px rgba(20,24,36,.14);--sky:#cfd8f3;--hill:#aebbe6;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;min-height:100dvh}
+body.lock{overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{max-width:520px;margin:0 auto;min-height:100dvh;position:relative}
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:linear-gradient(var(--bg) 70%,transparent)}
+.tripBtn{border:0;background:transparent;font-size:24px;font-weight:800;display:flex;align-items:center;gap:6px;padding:6px 0;max-width:70%}
+.tripBtn span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tripBtn svg{flex:none;opacity:.6}
+.round{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 190px)}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.sum div{background:var(--card);border-radius:16px;padding:12px 14px}
+.sum small{display:block;color:var(--mute);font-size:12px}
+.sum b{font-size:20px;font-variant-numeric:tabular-nums}
+.sum .hl{background:var(--accent)}.sum .hl small,.sum .hl b{color:var(--accent-ink)}
+.day{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;font-weight:600;margin:16px 4px 6px}
+.list{background:var(--card);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;width:100%;border:0;background:transparent;text-align:left;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px}
+.row .m{flex:1;min-width:0}
+.row .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .s{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{text-align:center;padding:30px 10px 10px;color:var(--mute)}
+.empty svg{width:100%;max-width:340px;height:auto;display:block;margin:0 auto 6px}
+.empty h3{margin:0;color:var(--ink);font-size:24px}
+.empty p{margin:6px 0 0}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:520px;margin:0 auto;padding:0 12px calc(env(safe-area-inset-bottom) + 10px);pointer-events:none}
+.dock>*{pointer-events:auto}
+.quick{display:flex;gap:10px;margin-bottom:10px}
+.qin{flex:1;display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:30px;padding:0 8px 0 16px;box-shadow:var(--shadow);min-width:0}
+.qin input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font-size:16px;height:52px}
+.qin .qcat{flex:none;border:0;background:var(--card);border-radius:20px;padding:8px 12px;font-size:16px;min-height:38px;white-space:nowrap}
+.fab{flex:none;min-width:68px;height:56px;padding:0 18px;border-radius:28px;border:0;background:var(--accent);color:var(--accent-ink);font-size:16px;font-weight:800;box-shadow:var(--shadow)}
+.tabbar{display:flex;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:32px;padding:6px;box-shadow:var(--shadow)}
+.tabbar button{flex:1;border:0;background:transparent;color:var(--mute);border-radius:26px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600}
+.tabbar button[aria-selected=true]{background:var(--bg);color:var(--accent)}
+.tabbar svg{width:24px;height:24px}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;padding:8px 16px calc(env(safe-area-inset-bottom) + 18px);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+.sh-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.sh-head h3{margin:0;font-size:19px}
+.x{width:40px;height:40px;border-radius:50%;border:0;background:var(--card2);color:var(--mute)}
+.lbl{font-size:12px;color:var(--mute);margin:16px 2px 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.phbox{display:flex;flex-direction:column;gap:8px}.phbox img{width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
+.fld{width:100%;font-size:16px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:0 14px;height:50px;outline:0}
+.fld:focus{border-color:var(--accent)}
+.amtbox{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:16px;padding:0 16px;height:70px}
+.amtbox span{font-size:28px;color:var(--mute)}
+.amtbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cat{border:2px solid transparent;background:var(--card2);border-radius:14px;padding:10px 2px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600;line-height:1.15;text-align:center;min-width:0}
+.cat .ic{width:36px;height:36px;font-size:18px}
+.cat.on{border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--card2);border-radius:99px;padding:10px 14px;font-weight:600;font-size:14px;min-height:42px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn{width:100%;min-height:52px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:16px;margin-top:18px}
+.btn.ghost{background:var(--card2);color:var(--ink);margin-top:10px}
+.btn.danger.arm{background:var(--neg);color:#fff}
+.btn.danger{background:var(--card2);color:var(--neg)}
+.err{color:var(--neg);font-size:13px;min-height:18px;margin-top:8px}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff}
+.pill{display:inline-block;border:0;background:var(--card2);color:var(--accent);border-radius:99px;padding:8px 12px;font-weight:700;font-size:13px}
+.hero{background:var(--accent);color:var(--accent-ink);border-radius:20px;padding:18px;margin-bottom:14px}
+.hero small{opacity:.85}.hero b{display:block;font-size:34px;font-variant-numeric:tabular-nums}
+.sec{margin:18px 4px 6px;font-size:13px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.pay{display:flex;align-items:center;gap:8px;padding:14px;border-top:1px solid var(--line)}
+.pay:first-child{border-top:0}.pay .a{margin-left:auto;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
+.pos{color:var(--pos);font-weight:700}.neg{color:var(--neg);font-weight:700}
+.note{background:var(--card);border-radius:14px;padding:12px 14px;margin-top:12px;font-size:13px}
+.note select{margin-top:8px}
+.donut{display:block;margin:6px auto 14px;width:210px;height:210px}
+.bar{height:6px;border-radius:3px;background:var(--card2);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%}
+.add{display:flex;gap:8px;margin-bottom:14px}.add .fld{flex:1;min-width:0}
+.add button{flex:none;width:90px;height:50px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-weight:800}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 160px);transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:600;font-size:14px;max-width:88%;text-align:center;box-shadow:var(--shadow)}
+textarea.fld{height:110px;padding:10px 14px;font:12px/1.4 ui-monospace,Menlo,monospace;margin-top:10px}
+.mapTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;color:var(--mute);font-size:13px}
+#mapBox{height:52dvh;min-height:300px;border-radius:16px;overflow:hidden;background:var(--card);isolation:isolate;position:relative;z-index:0}
+#mapBox .empty{padding:40px 16px}
+.pin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);font-size:17px}
+.leaflet-popup-content{font:14px/1.4 system-ui,sans-serif;color:#141824}
+.leaflet-container{font-family:system-ui,sans-serif}
+:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}}
+.hbtns{display:flex;gap:8px}
+#syncBtn{font-size:13px;line-height:1.1;font-weight:700}
+.round{font-size:20px}
+.tabbar button{font-size:10.5px}
+.chip.sm{padding:7px 12px;min-height:36px;font-size:13px}
+.sg{margin-top:8px}
+.qs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
+.qs::-webkit-scrollbar{display:none}
+.qs .chip{flex:none;box-shadow:var(--shadow)}
+</style>
+
+<div id="app">
+  <header class="top">
+    <button class="tripBtn" data-a="tripName"><span id="tripTitle">Trip</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="hbtns"><button class="round hide" id="syncBtn" data-a="syncOpen" aria-label="Google Sheet sync"></button><button class="round" id="themeBtn" data-a="theme" aria-label="Dark / Light mode"></button>
+    <button class="round" data-a="menu" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+  </header>
+  <main>
+    <section id="v-entries"></section>
+    <section id="v-stats" class="hide"></section>
+    <section id="v-map" class="hide"></section>
+    <section id="v-hisaab" class="hide"></section>
+    <section id="v-dost" class="hide"></section>
+  </main>
+  <div class="dock">
+    <div class="qs hide" id="qSugg"></div>
+    <form class="quick" id="quick" autocomplete="off">
+      <div class="qin"><input id="qIn" enterkeyhint="done" placeholder='e.g. "diesel 3500"' aria-label="Quick add an expense"><button type="button" class="qcat" id="qCatBtn" data-a="qcat" aria-label="Choose category">🗂️▾</button></div>
+      <button class="fab" id="addBtn" type="submit" aria-label="Add expense">Add</button>
+    </form>
+    <nav class="tabbar" id="tabs">
+      <button data-tab="entries"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Expenses</button>
+      <button data-tab="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Stats</button>
+      <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Map</button>
+      <button data-tab="hisaab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10M7 9h10M10 9c4 0 4 6-1 6h-2l7 5"/></svg>Settle</button>
+      <button data-tab="dost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2 .8 3.5 2.7 3.5 5.7"/></svg>Friends</button>
+    </nav>
+  </div>
+  <div class="ov hide" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+  <div class="toast hide" id="toast" role="status"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var KEY='trip-splitter-v1';
+var $=function(id){return document.getElementById(id)};
+var uid=function(){return Math.random().toString(36).slice(2,9)};
+var today=function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var money=function(n){return '₹'+(Math.round(n*100)/100).toLocaleString('en-IN',{maximumFractionDigits:2})};
+var fdate=function(s){var d=new Date(s+'T00:00:00');return isNaN(d)?String(s||''):d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
+
+var CATS=[
+ {n:'Accommodation',e:'🏨',c:'#ef4444'},{n:'Tea/Coffee',e:'☕',c:'#a16207'},
+ {n:'Fees & Charges',e:'🧾',c:'#a855f7'},{n:'Misc',e:'🏷️',c:'#f59e0b'},
+ {n:'Restaurants',e:'🍽️',c:'#14b8a6'},{n:'Transportation',e:'🚌',c:'#f97316'},
+ {n:'Sightseeing',e:'🏞️',c:'#22c55e'},{n:'Activities',e:'🎯',c:'#ec4899'}];
+var catOf=function(n){return CATS.find(function(c){return c.n===n})||CATS[3]};
+var GUESS=[
+ [/diesel|petrol|fuel|taxi|cab|bus|auto|train|metro|ola|uber|cng|rickshaw|bike/i,'Transportation'],
+ [/tea|chai|coffee|cafe/i,'Tea/Coffee'],
+ [/hotel|room|stay|homestay|resort|hostel|camp stay/i,'Accommodation'],
+ [/toll|parking|fee|entry|ticket|charge|tax|fine/i,'Fees & Charges'],
+ [/khana|lunch|dinner|breakfast|food|momo|restaurant|dhaba|roll|murga|thali|biryani|pizza|water/i,'Restaurants'],
+ [/view|park|temple|museum|fort|falls|lake|point|visit|sightsee/i,'Sightseeing'],
+ [/trek|raft|boat|ride|adventure|paraglid|safari|game/i,'Activities']];
+var SUG={
+ 'Accommodation':['Hotel','Homestay','Hostel','Camp stay','Resort','Room rent','Dormitory'],
+ 'Tea/Coffee':['Tea','Chai','Coffee','Cold coffee','Cafe'],
+ 'Fees & Charges':['Toll','Parking','Entry ticket','Permit','Green tax','Fine','Service charge','Cloak room'],
+ 'Misc':['Water bottle','Medicine','Recharge','Snacks','Tip','Laundry','Shopping','Gift'],
+ 'Restaurants':['Breakfast','Lunch','Dinner','Meal','Momos','Thali','Maggi','Chicken','Roll','Biryani','Dhaba'],
+ 'Transportation':['Diesel','Petrol','CNG','Taxi','Cab','Auto','Bus ticket','Train ticket','Metro','Bike rent','Car wash','Puncture'],
+ 'Sightseeing':['Entry ticket','Guide','Temple','Museum','Fort','Viewpoint','Lake','Waterfall','Park'],
+ 'Activities':['Trekking','Rafting','Paragliding','Boating','Camping','Zipline','Safari','Skiing','Horse ride']};
+function allSugg(){
+  var m={};
+  state.expenses.forEach(function(e){var t=(e.desc||'').trim();if(!t)return;var k=t.toLowerCase();if(!m[k])m[k]={t:t,cat:catOf(e.cat).n,n:0};m[k].n++;m[k].cat=catOf(e.cat).n});
+  CATS.forEach(function(c){(SUG[c.n]||[]).forEach(function(t){var k=t.toLowerCase();if(!m[k])m[k]={t:t,cat:c.n,n:0}})});
+  return Object.keys(m).map(function(k){return m[k]});
+}
+function suggFor(cat,q){
+  q=(q||'').trim().toLowerCase();
+  var r=allSugg().filter(function(s){var l=s.t.toLowerCase();if(l===q)return false;return q?(l.indexOf(q)===0||l.indexOf(' '+q)>=0):s.cat===cat});
+  r.sort(function(a,b){
+    var ac=a.cat===cat?0:1,bc=b.cat===cat?0:1;if(ac!==bc)return ac-bc;
+    if(q){var as=a.t.toLowerCase().indexOf(q)===0?0:1,bs=b.t.toLowerCase().indexOf(q)===0?0:1;if(as!==bs)return as-bs}
+    return b.n-a.n;
+  });
+  return r.slice(0,q?8:10);
+}
+function guess(t){for(var i=0;i<GUESS.length;i++)if(GUESS[i][0].test(t))return GUESS[i][1];return 'Misc'}
+var AVC=['#e11d48','#0ea5e9','#16a34a','#d97706','#7c3aed','#0d9488','#db2777','#4f46e5'];
+
+var state={trip:'',tab:'entries',people:[],deposits:[],expenses:[],holder:null,lastPaid:'pool',useLoc:true,theme:'auto'};
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: light)'):null;
+function effTheme(){return state.theme==='auto'?(mq&&mq.matches?'light':'dark'):state.theme}
+function applyTheme(){
+  var r=document.documentElement;
+  if(state.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',state.theme);
+  var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',effTheme()==='light'?'#f2f4f8':'#0f121a');
+  var b=$('themeBtn');if(b)b.textContent=effTheme()==='light'?'🌙':'☀️';
+}
+if(mq&&mq.addEventListener)mq.addEventListener('change',function(){applyTheme()});
+function load(){
+  var d=null;
+  try{var raw=localStorage.getItem(KEY);if(raw)d=JSON.parse(raw)}catch(e){}
+  if(!d){var h=window.claude&&window.claude.hot;if(h&&h.data&&h.data.people)d=h.data}
+  adopt(d);
+  state.tid=(d&&d.tid)||uid();
+}
+function adopt(d){
+  if(!d||typeof d!=='object')return;
+  state.trip=String(d.trip||'');
+  state.tab=({entries:1,stats:1,map:1,hisaab:1,dost:1})[d.tab]?d.tab:'entries';
+  state.useLoc=d.useLoc!==false;
+  state.statMode=d.statMode==='day'?'day':'cat';
+  state.theme=({auto:1,dark:1,light:1})[d.theme]?d.theme:'auto';
+  state.people=Array.isArray(d.people)?d.people:[];
+  state.deposits=Array.isArray(d.deposits)?d.deposits:[];
+  state.expenses=Array.isArray(d.expenses)?d.expenses:[];
+  state.holder=d.holder||null;state.lastPaid=d.lastPaid||'pool';
+}
+function persist(){
+  try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  try{var h=window.claude&&window.claude.hot;h&&h.snapshot&&h.snapshot(function(){return JSON.parse(JSON.stringify(state))})}catch(e){}
+}
+function save(){persist();scheduleSync()}
+function pname(id){var p=state.people.find(function(x){return x.id===id});return p?p.name:'?'}
+function pidx(id){return Math.max(0,state.people.findIndex(function(x){return x.id===id}))}
+
+function calc(){
+  var ids=state.people.map(function(p){return p.id}),share={},put={},bal={};
+  ids.forEach(function(i){share[i]=0;put[i]=0});
+  var total=0,pool=0,dep=0;
+  state.deposits.forEach(function(d){if(d.pid in put){put[d.pid]+=d.amt;dep+=d.amt}});
+  state.expenses.forEach(function(e){
+    total+=e.amt;
+    var sp=(e.split&&e.split.length?e.split:ids).filter(function(i){return i in share});
+    if(sp.length)sp.forEach(function(i){share[i]+=e.amt/sp.length});
+    if(e.paidBy==='pool')pool+=e.amt;else if(e.paidBy in put)put[e.paidBy]+=e.amt;
+  });
+  var leftover=dep-pool,holder=ids.indexOf(state.holder)>=0?state.holder:(ids[0]||null);
+  ids.forEach(function(i){bal[i]=put[i]-share[i]});
+  if(holder)bal[holder]-=leftover;
+  var cr=[],db=[];
+  ids.forEach(function(i){var p=Math.round(bal[i]*100);if(p>=1)cr.push({id:i,v:p});else if(p<=-1)db.push({id:i,v:-p})});
+  cr.sort(function(a,b){return b.v-a.v});db.sort(function(a,b){return b.v-a.v});
+  var pays=[],a=0,b=0;
+  while(a<db.length&&b<cr.length){var m=Math.min(db[a].v,cr[b].v);if(m>0)pays.push({from:db[a].id,to:cr[b].id,amt:m/100});db[a].v-=m;cr[b].v-=m;if(db[a].v<=0)a++;if(cr[b].v<=0)b++}
+  return {total:total,dep:dep,pool:pool,leftover:leftover,holder:holder,share:share,put:put,bal:bal,pays:pays,n:ids.length};
+}
+function personalPaid(id){return state.expenses.reduce(function(s,e){return s+(e.paidBy===id?e.amt:0)},0)}
+function depOf(id){return state.deposits.reduce(function(s,d){return s+(d.pid===id?d.amt:0)},0)}
+
+/* ---------- views ---------- */
+var EMPTY='<svg viewBox="0 0 340 190" aria-hidden="true"><ellipse cx="60" cy="40" rx="55" ry="18" fill="var(--sky)"/><path d="M0 190V120l50-45 45 60 55-80 60 100 40-45 90 80z" fill="var(--hill)" opacity=".7"/><path d="M0 190V150l70-35 50 40 70-55 70 60 80-40v70z" fill="var(--card)"/><path d="M200 150l14-34 14 34z M204 134l10-26 10 26z" fill="#1f7a4d"/><rect x="212" y="150" width="4" height="12" fill="#6b4423"/></svg>';
+function head(c){
+  $('tripTitle').textContent=state.trip||'Trip';
+}
+function vEntries(c){
+  var el=$('v-entries');
+  var sum='<div class="sum"><div><small>Total spent</small><b>'+money(c.total)+'</b></div><div class="hl"><small>Per head ('+c.n+(c.n===1?' friend':' friends')+')</small><b>'+money(c.n?c.total/c.n:0)+'</b></div></div>';
+  if(!state.expenses.length){el.innerHTML=sum+'<div class="empty">'+EMPTY+'<h3>Nothing here yet</h3><p>'+(c.n?'Type below (e.g. diesel 3500) and tap Add':'Add friends in the Friends tab first')+'</p></div>';return}
+  var groups={},order=[];
+  state.expenses.forEach(function(e,i){var d=e.date||today();if(!groups[d]){groups[d]=[];order.push(d)}groups[d].push(e)});
+  order.sort().reverse();
+  var h=sum;
+  order.forEach(function(d){
+    var list=groups[d].slice().reverse(),tot=list.reduce(function(s,e){return s+e.amt},0);
+    h+='<div class="day"><span>'+esc(fdate(d))+'</span><span>'+money(tot)+'</span></div><div class="list">'+list.map(function(e){
+      var ct=catOf(e.cat),who=e.paidBy==='pool'?'From fund':'Paid by '+esc(pname(e.paidBy)),sp=(e.split&&e.split.length)?' · split '+e.split.length+' ways':'';
+      return '<button class="row" data-a="editExp" data-id="'+e.id+'"><span class="ic" style="background:'+ct.c+'33">'+ct.e+'</span><span class="m"><div class="t">'+esc(e.desc)+'</div><div class="s">'+esc(ct.n)+' · '+who+sp+(e.loc?' · 📍':'')+(hasPhoto(e)?' · 📷':'')+'</div></span><span class="a">'+money(e.amt)+'</span></button>';
+    }).join('')+'</div>';
+  });
+  el.innerHTML=h;
+}
+function vStats(c){
+  var el=$('v-stats');
+  if(!state.expenses.length){el.innerHTML='<div class="empty">'+EMPTY+'<h3>Nothing to show yet</h3><p>Add your first expense to see stats</p></div>';return}
+  var mode=state.statMode==='day'?'day':'cat';
+  var seg='<div class="chips" style="margin-bottom:14px"><button type="button" class="chip'+(mode==='cat'?' on':'')+'" data-a="statMode" data-v="cat">By category</button><button type="button" class="chip'+(mode==='day'?' on':'')+'" data-a="statMode" data-v="day">By day</button></div>';
+  if(mode==='day'){
+    var dt={},dn={};state.expenses.forEach(function(e){var d=e.date||today();dt[d]=(dt[d]||0)+e.amt;dn[d]=(dn[d]||0)+1});
+    var days=Object.keys(dt).sort(),mx=Math.max.apply(null,days.map(function(d){return dt[d]})),W=Math.max(300,days.length*44),bars='';
+    days.forEach(function(d,i){var bh=Math.max(3,dt[d]/mx*110),x=i*44+8;
+      bars+='<rect x="'+x+'" y="'+(130-bh)+'" width="28" height="'+bh+'" rx="6" fill="var(--accent)"/><text x="'+(x+14)+'" y="146" text-anchor="middle" fill="var(--mute)" font-size="10">'+esc(fdate(d).split(' ')[0])+'</text>'});
+    var avg=c.total/days.length;
+    var h2=seg+'<div class="sum"><div><small>Days with expenses</small><b>'+days.length+'</b></div><div><small>Average per day</small><b>'+money(avg)+'</b></div></div>'+
+      '<div style="overflow-x:auto;margin:14px 0"><svg viewBox="0 0 '+W+' 152" width="'+W+'" height="152" role="img" aria-label="Spending by day">'+bars+'</svg></div><div class="list">'+
+      days.slice().reverse().map(function(d){var pct=Math.round(dt[d]/mx*100);
+        return '<div class="row"><span class="m"><div class="t">'+esc(fdate(d))+'</div><div class="bar"><i style="width:'+pct+'%;background:var(--accent)"></i></div><div class="s">'+dn[d]+(dn[d]===1?' expense':' expenses')+'</div></span><span class="a">'+money(dt[d])+'</span></div>'}).join('')+'</div>';
+    el.innerHTML=h2;return;
+  }
+  var t={};state.expenses.forEach(function(e){var k=catOf(e.cat).n;t[k]=(t[k]||0)+e.amt});
+  var keys=Object.keys(t).sort(function(a,b){return t[b]-t[a]}),R=80,C=2*Math.PI*R,off=0,arcs='';
+  keys.forEach(function(k){var len=t[k]/c.total*C;arcs+='<circle r="'+R+'" cx="105" cy="105" fill="none" stroke="'+catOf(k).c+'" stroke-width="30" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 105 105)"/>';off+=len});
+  var h=seg+'<svg class="donut" viewBox="0 0 210 210" role="img" aria-label="Spending by category">'+arcs+'<text x="105" y="100" text-anchor="middle" fill="var(--mute)" font-size="12">Total</text><text x="105" y="124" text-anchor="middle" fill="var(--ink)" font-size="22" font-weight="800">'+money(c.total)+'</text></svg><div class="list">';
+  h+=keys.map(function(k){var ct=catOf(k),pct=Math.round(t[k]/c.total*100);
+    return '<div class="row"><span class="ic" style="background:'+ct.c+'33">'+ct.e+'</span><span class="m"><div class="t">'+esc(k)+'</div><div class="bar"><i style="width:'+pct+'%;background:'+ct.c+'"></i></div></span><span class="a">'+money(t[k])+'<div class="s" style="text-align:right">'+pct+'%</div></span></div>'}).join('')+'</div>';
+  el.innerHTML=h;
+}
+function vHisaab(c){
+  var el=$('v-hisaab');
+  if(!c.n){el.innerHTML='<div class="empty">'+EMPTY+'<h3>Add friends first</h3><p>Enter names in the Friends tab</p></div>';return}
+  var h='<div class="hero"><small>Cost per head</small><b>'+money(c.total/c.n)+'</b><small>Total '+money(c.total)+' · '+c.n+(c.n===1?' friend':' friends')+'</small></div>';
+  h+='<div class="sec">Who pays whom</div><div class="list">'+(c.pays.map(function(p){
+    return '<div class="pay"><span class="av" style="background:'+AVC[pidx(p.from)%8]+'">'+esc(pname(p.from).charAt(0).toUpperCase())+'</span><b>'+esc(pname(p.from))+'</b><span style="color:var(--mute)">→</span><b>'+esc(pname(p.to))+'</b><span class="a">'+money(p.amt)+'</span></div>'}).join('')||'<div class="pay" style="color:var(--mute)">All settled. Nobody owes anything.</div>')+'</div>';
+  if(Math.abs(c.leftover)>=0.01){
+    h+='<div class="note">The common fund has '+(c.leftover>0?'<b>'+money(c.leftover)+' left over</b>':'<b>'+money(-c.leftover)+' short</b> (spent more than deposited)')+'. Who is holding this money?<select class="fld" id="holder">'+state.people.map(function(p){return '<option value="'+p.id+'"'+(p.id===c.holder?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div>';
+  }
+  h+='<div class="sec">Balances</div><div class="list">'+state.people.map(function(p,i){
+    var b=Math.round(c.bal[p.id]*100)/100,cell=Math.abs(b)<0.005?'<span style="color:var(--mute)">settled</span>':(b>0?'<span class="pos">+'+money(b)+'</span>':'<span class="neg">−'+money(-b)+'</span>');
+    return '<div class="row"><span class="av" style="background:'+AVC[i%8]+'">'+esc(p.name.charAt(0).toUpperCase())+'</span><span class="m"><div class="t">'+esc(p.name)+'</div><div class="s">Paid in '+money(c.put[p.id])+' · Share '+money(c.share[p.id])+'</div></span><span class="a">'+cell+'</span></div>'}).join('')+'</div>';
+  h+='<button class="btn" data-a="copyShare">Copy for WhatsApp</button><div id="shareOut"></div>';
+  el.innerHTML=h;
+}
+function vDost(c){
+  var el=$('v-dost');
+  var h='<form class="add" id="fPerson" autocomplete="off"><input class="fld" id="pName" maxlength="30" placeholder="Friend name" aria-label="Friend name"><button>Add</button></form><div class="err" id="pErr"></div>';
+  if(!state.people.length)h+='<div class="empty">'+EMPTY+'<h3>No friends yet</h3><p>Type a name above and tap Add</p></div>';
+  else h+='<div class="list">'+state.people.map(function(p,i){
+    return '<div class="row"><span class="av" style="background:'+AVC[i%8]+'">'+esc(p.name.charAt(0).toUpperCase())+'</span><button class="m" style="border:0;background:none;text-align:left;padding:0" data-a="editPerson" data-id="'+p.id+'"><div class="t">'+esc(p.name)+'</div><div class="s">Deposited '+money(depOf(p.id))+' · Paid directly '+money(personalPaid(p.id))+'</div></button><button class="pill" data-a="newDep" data-id="'+p.id+'">+ Deposit</button></div>'}).join('')+'</div>';
+  if(state.deposits.length){
+    h+='<div class="sec">Deposits</div><div class="list">'+state.deposits.slice().reverse().map(function(d){
+      return '<button class="row" data-a="editDep" data-id="'+d.id+'"><span class="ic" style="background:#34d39933">💰</span><span class="m"><div class="t">'+esc(pname(d.pid))+'</div><div class="s">'+esc(fdate(d.date))+(d.note?' · '+esc(d.note):'')+'</div></span><span class="a">'+money(d.amt)+'</span></button>'}).join('')+'</div>';
+  }
+  var keep=document.activeElement&&document.activeElement.id==='pName'?$('pName').value:'';
+  el.innerHTML=h;if(keep)$('pName').value=keep;
+}
+/* ---------- location & map ---------- */
+var lastLoc=null,warned=false,map=null,layer=null,markers={},needFit=true;
+function getLoc(cb){
+  if(lastLoc&&Date.now()-lastLoc.t<45000){cb(lastLoc.v);return}
+  if(!navigator.geolocation){cb(null,'fail');return}
+  try{navigator.geolocation.getCurrentPosition(function(p){
+    var v={lat:+p.coords.latitude.toFixed(5),lng:+p.coords.longitude.toFixed(5),acc:Math.round(p.coords.accuracy)};
+    lastLoc={t:Date.now(),v:v};cb(v);
+  },function(er){cb(null,er&&er.code===1?'denied':'fail')},{enableHighAccuracy:true,timeout:12000,maximumAge:30000})}catch(x){cb(null,'fail')}
+}
+function warnLoc(err){if(warned)return;warned=true;toast(err==='denied'?'Location permission is off. Allow it in your browser or phone settings.':"Couldn't get your location.")}
+function attachLoc(id,loc){var e=state.expenses.find(function(x){return x.id===id});if(e){e.loc=loc;save();render()}}
+var gmap=function(l){return 'https://www.google.com/maps?q='+l.lat+','+l.lng};
+function pinHtml(c){return '<div class="pin" style="background:'+c.c+'">'+c.e+'</div>'}
+function popHtml(e){var ct=catOf(e.cat);return '<b>'+esc(e.desc)+'</b><br>'+money(e.amt)+' · '+esc(ct.n)+'<br><small>'+esc(fdate(e.date))+' · '+(e.paidBy==='pool'?'From fund':'Paid by '+esc(pname(e.paidBy)))+'</small><br><a href="'+gmap(e.loc)+'" target="_blank" rel="noopener">Open in Google Maps</a>'}
+function vMap(){
+  var el=$('v-map');
+  if(!$('mapBox'))el.innerHTML='<div class="mapTop"><span id="mapCount"></span><button class="pill" data-a="myLoc">📍 My location</button></div><div id="mapBox"></div><div id="mapList"></div>';
+  var pts=state.expenses.filter(function(e){return e.loc&&isFinite(e.loc.lat)&&isFinite(e.loc.lng)});
+  $('mapCount').textContent=pts.length?pts.length+' expenses have a location (of '+state.expenses.length+')':'No expense has a location yet';
+  $('mapList').innerHTML=pts.length?'<div class="sec">Expenses with location</div><div class="list">'+pts.slice().reverse().map(function(e){var ct=catOf(e.cat);
+    var inner='<span class="ic" style="background:'+ct.c+'33">'+ct.e+'</span><span class="m"><div class="t">'+esc(e.desc)+'</div><div class="s">'+esc(fdate(e.date))+' · '+e.loc.lat+', '+e.loc.lng+'</div></span><span class="a">'+money(e.amt)+'</span>';
+    return window.L?'<button class="row" data-a="flyTo" data-id="'+e.id+'">'+inner+'</button>':'<a class="row" style="color:inherit;text-decoration:none" href="'+gmap(e.loc)+'" target="_blank" rel="noopener">'+inner+'</a>'}).join('')+'</div>':
+    '<div class="empty"><p>Your phone’s location is attached automatically when you add an expense. Allow location when your phone asks.</p></div>';
+  if(state.tab!=='map')return;
+  if(!window.L){$('mapBox').innerHTML='<div class="empty">Couldn’t load the map (check your internet). You can still open the places in Google Maps from the list below.</div>';return}
+  if(!map){
+    $('mapBox').innerHTML='';
+    map=L.map('mapBox').setView([22,79],4);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    layer=L.layerGroup().addTo(map);
+  }
+  layer.clearLayers();markers={};
+  pts.forEach(function(e){
+    var m=L.marker([e.loc.lat,e.loc.lng],{icon:L.divIcon({html:pinHtml(catOf(e.cat)),className:'',iconSize:[34,34],iconAnchor:[17,17],popupAnchor:[0,-16]})}).bindPopup(popHtml(e));
+    m.addTo(layer);markers[e.id]=m;
+  });
+  setTimeout(function(){
+    map.invalidateSize();
+    if(needFit&&pts.length){var b=L.latLngBounds(pts.map(function(e){return [e.loc.lat,e.loc.lng]}));map.fitBounds(b,{padding:[40,40],maxZoom:16});needFit=false}
+  },40);
+}
+function render(){
+  var c=calc();head(c);applyTheme();
+  ['entries','stats','map','hisaab','dost'].forEach(function(t){$('v-'+t).classList.toggle('hide',t!==state.tab)});
+  document.querySelectorAll('#tabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===state.tab))});
+  $('quick').classList.toggle('hide',state.tab!=='entries');
+  vEntries(c);vStats(c);vHisaab(c);vDost(c);vMap();
+}
+function commit(){save();render()}
+
+/* ---------- toast & sheet ---------- */
+var tt=null;
+function toast(m){var t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(tt);tt=setTimeout(function(){t.classList.add('hide')},2400)}
+function openSheet(html){$('sheet').innerHTML=html;$('ov').classList.remove('hide');document.body.classList.add('lock');$('sheet').scrollTop=0}
+function closeSheet(){$('ov').classList.add('hide');document.body.classList.remove('lock');ed=null;dd=null;armed=''}
+var armed='';
+function arm(btn,key,label){if(armed!==key){armed=key;btn.classList.add('arm');btn.textContent='Sure? Tap again';return false}armed='';return true}
+
+/* photos: stored apart from the main state; uploaded to Google Drive through the Sheet script */
+var PKEY=KEY+':photos',PH={};
+try{PH=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PH={}}
+function saveP(){
+  try{localStorage.setItem(PKEY,JSON.stringify(PH));return true}catch(e){}
+  Object.keys(PH).forEach(function(k){if(PH[k].up)delete PH[k]});
+  try{localStorage.setItem(PKEY,JSON.stringify(PH));return true}catch(e){return false}
+}
+function photoSrc(e){
+  if(!e)return '';
+  if(PH[e.id])return PH[e.id].d;
+  return e.ph?'https://drive.google.com/thumbnail?id='+encodeURIComponent(e.ph)+'&sz=w1000':'';
+}
+function hasPhoto(e){return !!(PH[e.id]||e.ph)}
+function shrink(file,cb){
+  var url=URL.createObjectURL(file),im=new Image();
+  im.onload=function(){
+    var M=1000,w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,M/Math.max(w,h)),c=document.createElement('canvas');
+    c.width=Math.round(w*k);c.height=Math.round(h*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);
+    try{cb(c.toDataURL('image/jpeg',0.65))}catch(e){cb(null)}
+  };
+  im.onerror=function(){URL.revokeObjectURL(url);cb(null)};
+  im.src=url;
+}
+function photoUI(){
+  var el=$('xPhoto');if(!el||!ed)return;
+  var src=ed.photo||(ed.rmPhoto?'':photoSrc(ed.id?state.expenses.find(function(x){return x.id===ed.id}):null));
+  var note=ed.photo?(CFG.url?'Will be uploaded to your Google Drive when you save.':'Saved on this phone only. Turn on Google Sheet sync to store it in Drive.'):'';
+  el.innerHTML=(src?'<img src="'+src+'" alt="Expense photo">':'')+
+    '<div class="chips"><button type="button" class="chip" data-a="photoTake">📷 '+(src?'Retake':'Take photo')+'</button><button type="button" class="chip" data-a="photoPick">🖼️ '+(src?'Change':'Choose photo')+'</button>'+(src?'<button type="button" class="chip" data-a="photoRm">✕ Remove</button>':'')+'</div>'+
+    (note?'<div style="color:var(--mute);font-size:12px">'+esc(note)+'</div>':'');
+}
+function onPhotoFile(inp){
+  var f=inp.files&&inp.files[0];inp.value='';if(!f||!ed)return;
+  var o=ed;toast('Preparing photo…');
+  shrink(f,function(d){
+    if(!d){toast("Couldn't read that photo");return}
+    if(ed!==o)return;
+    o.photo=d;o.rmPhoto=false;photoUI();
+  });
+}
+var upBusy=false;
+function uploadPhotos(){
+  if(!CFG.url||upBusy||!booted)return;
+  var id=Object.keys(PH).find(function(k){return !PH[k].up&&state.expenses.some(function(x){return x.id===k})});
+  if(!id)return;
+  var e=state.expenses.find(function(x){return x.id===id}),g=gen;
+  upBusy=true;
+  var ctl=window.AbortController?new AbortController():null,to=setTimeout(function(){ctl&&ctl.abort()},60000);
+  fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl?ctl.signal:undefined,
+    body:JSON.stringify({key:CFG.key,photo:{id:id,name:(e.desc||'expense')+' '+(e.date||''),data:PH[id].d.replace(/^data:image\/\w+;base64,/,'')}})
+  }).then(function(r){return r.json()}).then(function(j){
+    clearTimeout(to);if(g!==gen)return;upBusy=false;
+    if(!j||!j.ok||!j.photoId)throw new Error((j&&j.error)||'upload failed');
+    var cur=state.expenses.find(function(x){return x.id===id});
+    if(cur){cur.ph=j.photoId;if(PH[id])PH[id].up=true;saveP();commit();toast('Photo uploaded')}
+    else{delete PH[id];saveP()}
+    uploadPhotos();
+  }).catch(function(){clearTimeout(to);if(g===gen)upBusy=false});
+}
+
+/* expense sheet */
+var ed=null;
+function openExp(id,pre){
+  var e=id?state.expenses.find(function(x){return x.id===id}):null;
+  var ids=state.people.map(function(p){return p.id});
+  ed={id:id||null,cat:e?catOf(e.cat).n:(pre&&pre.cat?pre.cat:'Misc'),touched:!!e||!!(pre&&pre.cat),paid:e?e.paidBy:state.lastPaid,all:e?!(e.split&&e.split.length):true,split:e&&e.split?e.split.slice():ids.slice()};
+  if(ed.paid!=='pool'&&ids.indexOf(ed.paid)<0)ed.paid='pool';
+  ed.useLoc=e?!!e.loc:state.useLoc;ed.loc=e&&e.loc?e.loc:null;ed.st='';ed.savedId=null;ed.photo=null;ed.rmPhoto=false;
+  var h='<div class="grab"></div><div class="sh-head"><h3>'+(e?'Edit expense':'New expense')+'</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>';
+  h+='<div class="amtbox"><span>₹</span><input id="xAmt" type="number" inputmode="decimal" step="any" min="0" placeholder="0" value="'+(e?e.amt:(pre&&pre.amt||''))+'"></div>';
+  h+='<div class="lbl">Category</div><div class="cats" id="xCats">'+CATS.map(function(c){return '<button type="button" class="cat'+(c.n===ed.cat?' on':'')+'" data-a="cat" data-v="'+esc(c.n)+'"><span class="ic" style="background:'+c.c+'33">'+c.e+'</span>'+esc(c.n)+'</button>'}).join('')+'</div>';
+  h+='<div class="lbl">What for</div><input class="fld" id="xDesc" maxlength="60" placeholder="e.g. Diesel, Lunch, Hotel" value="'+(e?esc(e.desc):(pre?esc(pre.desc||''):''))+'" autocomplete="off"><div class="chips sg" id="xSugg"></div>';
+  h+='<div class="lbl">Paid from</div><div class="chips" id="xPaid"><button type="button" class="chip'+(ed.paid==='pool'?' on':'')+'" data-a="paid" data-v="pool">Common fund</button>'+state.people.map(function(p){return '<button type="button" class="chip'+(ed.paid===p.id?' on':'')+'" data-a="paid" data-v="'+p.id+'">'+'Paid by '+esc(p.name)+'</button>'}).join('')+'</div>';
+  h+='<div class="lbl">Split between</div><div class="chips"><button type="button" class="chip'+(ed.all?' on':'')+'" id="xAll" data-a="all">Split equally among everyone</button></div><div class="chips'+(ed.all?' hide':'')+'" id="xSplit" style="margin-top:8px">'+state.people.map(function(p){return '<button type="button" class="chip'+(ed.split.indexOf(p.id)>=0?' on':'')+'" data-a="sp" data-v="'+p.id+'">'+esc(p.name)+'</button>'}).join('')+'</div>';
+  h+='<div class="lbl">Date</div><input class="fld" type="date" id="xDate" value="'+(e?esc(e.date||today()):today())+'">';
+  h+='<div class="lbl">Location</div><div class="chips"><button type="button" class="chip'+(ed.useLoc?' on':'')+'" data-a="locToggle">📍 Attach location</button></div><div id="xLocSt" style="color:var(--mute);font-size:12px;margin-top:6px"></div>';
+  h+='<div class="lbl">Photo (optional)</div><div class="phbox" id="xPhoto"></div><input type="file" id="xCam" accept="image/*" capture="environment" hidden><input type="file" id="xGal" accept="image/*" hidden>';
+  h+='<div class="err" id="xErr"></div><button class="btn" data-a="saveExp">Save</button>'+(e?'<button class="btn danger" data-a="delExp">Delete</button>':'');
+  openSheet(h);locStatus();renderSugg();photoUI();
+  $('xCam').onchange=$('xGal').onchange=function(){onPhotoFile(this)};
+  if(ed.useLoc&&!ed.loc)fetchLoc(ed);
+  if(!e)setTimeout(function(){var a=$('xAmt');a&&a.focus()},60);
+}
+function renderSugg(){
+  var el=$('xSugg'),inp=$('xDesc');if(!el||!inp||!ed)return;
+  el.innerHTML=suggFor(ed.cat,inp.value).map(function(s){
+    return '<button type="button" class="chip sm" data-a="sg" data-t="'+esc(s.t)+'" data-c="'+esc(s.cat)+'">'+(s.cat!==ed.cat?catOf(s.cat).e+' ':'')+esc(s.t)+'</button>'}).join('');
+}
+function setCatUI(n){document.querySelectorAll('#xCats .cat').forEach(function(x){x.classList.toggle('on',x.dataset.v===n)})}
+function locStatus(){
+  var el=$('xLocSt');if(!el||!ed)return;var t;
+  if(!ed.useLoc)t='No location will be attached to this expense.';
+  else if(ed.loc)t='Location attached (±'+ed.loc.acc+' m)';
+  else if(ed.st==='denied')t='Location permission was denied.';
+  else if(ed.st==='fail')t="Couldn't get your location.";
+  else t='Getting your location…';
+  el.innerHTML=esc(t)+(ed.useLoc&&ed.loc?' · <a href="'+gmap(ed.loc)+'" target="_blank" rel="noopener" style="color:var(--accent)">View on map</a>':'');
+}
+function fetchLoc(o){
+  o.st='wait';locStatus();
+  getLoc(function(loc,err){
+    if(loc){if(o.savedId)attachLoc(o.savedId,loc);else{o.loc=loc;o.st='ok'}}
+    else{o.st=err;if(o.savedId||ed!==o)warnLoc(err)}
+    if(ed===o)locStatus();
+  });
+}
+function saveExp(){
+  var amt=parseFloat($('xAmt').value),desc=$('xDesc').value.trim(),err=$('xErr');err.textContent='';
+  if(!state.people.length){err.textContent='Add friends in the Friends tab first.';return}
+  if(!(amt>0)){err.textContent='Enter a valid amount.';return}
+  if(!desc)desc=ed.cat;
+  var split=null;
+  if(!ed.all){split=ed.split.slice();if(!split.length){err.textContent='Pick at least one person to split with.';return}if(split.length===state.people.length)split=null}
+  var old=ed.id?state.expenses.find(function(x){return x.id===ed.id}):null;
+  var rec={id:ed.id||uid(),cat:ed.cat,desc:desc,amt:amt,paidBy:ed.paid,split:split,date:$('xDate').value||today(),ph:ed.rmPhoto?'':(old&&old.ph||'')};
+  if(ed.photo){PH[rec.id]={d:ed.photo,up:false};if(!saveP())toast("Phone storage is full, photo not saved");}
+  else if(ed.rmPhoto){delete PH[rec.id];saveP()}
+  if(ed.useLoc&&ed.loc)rec.loc=ed.loc;
+  if(ed.id){var i=state.expenses.findIndex(function(x){return x.id===ed.id});if(i>=0)state.expenses[i]=rec}else state.expenses.push(rec);
+  state.lastPaid=ed.paid;
+  if(ed.useLoc&&!ed.loc&&ed.st==='wait')ed.savedId=rec.id;
+  else if(ed.useLoc&&!ed.loc&&ed.st)warnLoc(ed.st);
+  closeSheet();commit();toast('Saved');uploadPhotos();
+}
+
+/* deposit sheet */
+var dd=null;
+function openDep(pid,id){
+  if(!state.people.length){toast('Add friends first');return}
+  var d=id?state.deposits.find(function(x){return x.id===id}):null;
+  dd={id:id||null,pid:d?d.pid:(pid||state.people[0].id)};
+  var h='<div class="grab"></div><div class="sh-head"><h3>'+(d?'Edit deposit':'Add to fund')+'</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>';
+  h+='<div class="lbl">Who paid in</div><div class="chips">'+state.people.map(function(p){return '<button type="button" class="chip'+(p.id===dd.pid?' on':'')+'" data-a="dwho" data-v="'+p.id+'">'+esc(p.name)+'</button>'}).join('')+'</div>';
+  h+='<div class="lbl">Amount</div><div class="amtbox"><span>₹</span><input id="yAmt" type="number" inputmode="decimal" step="any" min="0" placeholder="0" value="'+(d?d.amt:'')+'"></div>';
+  h+='<div class="lbl">Note (optional)</div><input class="fld" id="yNote" maxlength="60" placeholder="e.g. initial deposit" value="'+(d?esc(d.note||''):'')+'">';
+  h+='<div class="lbl">Date</div><input class="fld" type="date" id="yDate" value="'+(d?esc(d.date||today()):today())+'">';
+  h+='<div class="err" id="yErr"></div><button class="btn" data-a="saveDep">Save</button>'+(d?'<button class="btn danger" data-a="delDep">Delete</button>':'');
+  openSheet(h);if(!d)setTimeout(function(){var a=$('yAmt');a&&a.focus()},60);
+}
+function saveDep(){
+  var amt=parseFloat($('yAmt').value);if(!(amt>0)){$('yErr').textContent='Enter a valid amount.';return}
+  var rec={id:dd.id||uid(),pid:dd.pid,amt:amt,note:$('yNote').value.trim(),date:$('yDate').value||today()};
+  if(dd.id){var i=state.deposits.findIndex(function(x){return x.id===dd.id});if(i>=0)state.deposits[i]=rec}else state.deposits.push(rec);
+  closeSheet();commit();toast('Deposit added');
+}
+
+/* person / trip / menu sheets */
+var pe=null;
+function openPerson(id){
+  var p=state.people.find(function(x){return x.id===id});if(!p)return;pe=id;
+  openSheet('<div class="grab"></div><div class="sh-head"><h3>Friend</h3><button class="x" data-a="close" aria-label="Close">✕</button></div><div class="lbl">Name</div><input class="fld" id="zName" maxlength="30" value="'+esc(p.name)+'"><div class="err" id="zErr"></div><button class="btn" data-a="savePerson">Save</button><button class="btn danger" data-a="delPerson">Remove friend</button>');
+}
+function openTrip(){openSheet('<div class="grab"></div><div class="sh-head"><h3>Trip name</h3><button class="x" data-a="close" aria-label="Close">✕</button></div><input class="fld" id="tName" maxlength="60" placeholder="e.g. Manali Trip" value="'+esc(state.trip)+'"><button class="btn" data-a="saveTrip">Save</button>');setTimeout(function(){var a=$('tName');a&&a.focus()},60)}
+/* ---------- multiple trips ---------- */
+var TK=KEY+':trips',TRIPS={};
+try{TRIPS=JSON.parse(localStorage.getItem(TK)||'{}')||{}}catch(e){TRIPS={}}
+function saveTrips(){try{localStorage.setItem(TK,JSON.stringify(TRIPS));return true}catch(e){return false}}
+function tripInfo(st){
+  var t=0;(st.expenses||[]).forEach(function(e){t+=+e.amt||0});
+  var np=(st.people||[]).length,ne=(st.expenses||[]).length;
+  return np+(np===1?' friend':' friends')+' · '+ne+(ne===1?' expense':' expenses')+' · '+money(t);
+}
+function dropPhotosOf(id){
+  var t=TRIPS[id];if(!t)return;
+  (t.state.expenses||[]).forEach(function(e){delete PH[e.id]});saveP();
+}
+function stashCurrent(){
+  if(!state.trip&&!state.people.length&&!state.expenses.length&&!state.deposits.length)return true;
+  TRIPS[state.tid]={state:JSON.parse(JSON.stringify(state)),cfg:{url:CFG.url,key:CFG.key},sync:SYNC,ts:Date.now()};
+  return saveTrips();
+}
+function activate(st,cfg,sy){
+  var keep={theme:state.theme,useLoc:state.useLoc};
+  gen++;busy=false;again=false;upBusy=false;clearTimeout(stimer);
+  adopt(st);state.tid=st.tid||uid();state.tab='entries';state.theme=keep.theme;state.useLoc=keep.useLoc;
+  CFG={url:(cfg&&cfg.url)||'',key:(cfg&&cfg.key)||''};saveCfg();
+  SYNC=(sy&&sy.people)?sy:emptySync();saveSync();
+  needFit=true;setSt(CFG.url?'wait':'off','');closeSheet();persist();render();window.scrollTo(0,0);
+  if(CFG.url)syncNow();
+}
+function switchTrip(id){
+  var t=TRIPS[id];if(!t||id===state.tid)return;
+  if(!stashCurrent()){toast("Phone storage is full. Delete an old trip first.");return}
+  var st=t.state;st.tid=id;delete TRIPS[id];saveTrips();
+  activate(st,t.cfg,t.sync);toast('Opened '+(st.trip||'trip'));
+}
+function openTrips(){
+  var ids=Object.keys(TRIPS).sort(function(a,b){return (TRIPS[b].ts||0)-(TRIPS[a].ts||0)});
+  var h='<div class="grab"></div><div class="sh-head"><h3>My trips</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>';
+  h+='<div class="lbl">Current trip</div><div class="list"><div class="row"><span class="ic" style="background:#34d39933">🧳</span><span class="m"><div class="t">'+esc(state.trip||'Untitled trip')+'</div><div class="s">'+esc(tripInfo(state))+(CFG.url?' · ☁️ synced':'')+'</div></span><button class="pill" data-a="renameTrip">Rename</button></div></div>';
+  if(ids.length){
+    h+='<div class="lbl">Saved trips (tap to open)</div><div class="list">'+ids.map(function(i){var t=TRIPS[i],st=t.state;
+      return '<div class="row"><button class="m" style="border:0;background:none;text-align:left;padding:0;color:inherit" data-a="switchTrip" data-id="'+i+'"><div class="t">'+esc(st.trip||'Untitled trip')+'</div><div class="s">'+esc(tripInfo(st))+(t.cfg&&t.cfg.url?' · ☁️':'')+'</div></button><button class="pill" data-a="delTrip" data-id="'+i+'">Delete</button></div>'}).join('')+'</div>';
+  }else h+='<div style="color:var(--mute);font-size:13px;margin-top:14px">No other trips yet. When you start a new trip, the current one is kept here.</div>';
+  h+='<button class="btn" data-a="newTrip">➕ Start a new trip</button>';
+  openSheet(h);
+}
+var keepP=true;
+function openNewTrip(){
+  keepP=true;
+  openSheet('<div class="grab"></div><div class="sh-head"><h3>New trip</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>'+
+   '<div class="lbl">Trip name</div><input class="fld" id="ntName" maxlength="60" placeholder="e.g. Goa Trip" autocomplete="off">'+
+   (state.people.length?'<div class="lbl">Friends</div><div class="chips"><button type="button" class="chip on" id="ntKeep" data-a="keepPeople">Keep the same friends</button></div>':'')+
+   '<div style="color:var(--mute);font-size:12px;margin-top:12px">“'+esc(state.trip||'Current trip')+'” is saved under My trips. Google Sheet sync is per trip: connect the new trip to its own Sheet if you want it synced.</div>'+
+   '<div class="err" id="ntErr"></div><button class="btn" data-a="newTripGo">Start trip</button>');
+  setTimeout(function(){var a=$('ntName');a&&a.focus()},60);
+}
+function newTripGo(){
+  var name=$('ntName').value.trim(),k=$('ntKeep')?$('ntKeep').classList.contains('on'):false;
+  if(!name){$('ntErr').textContent='Give the trip a name.';return}
+  if(!stashCurrent()){$('ntErr').textContent='Phone storage is full. Delete an old trip first.';return}
+  var ppl=k?state.people.map(function(p){return {id:p.id,name:p.name}}):[];
+  activate({trip:name,people:ppl,deposits:[],expenses:[],holder:null,lastPaid:'pool',tid:uid()},null,null);
+  toast('New trip started');
+}
+function themeLabel(){return '🌗 Theme: '+({auto:'Auto (match phone)',dark:'Dark',light:'Light'})[state.theme]+' (tap to change)'}
+function openMenu(){
+  openSheet('<div class="grab"></div><div class="sh-head"><h3>Menu</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>'+
+   '<button class="btn ghost" style="margin-top:0" data-a="copyShare2">Copy settlement (WhatsApp)</button><button class="btn ghost" data-a="themeCycle">'+themeLabel()+'</button><button class="btn ghost" data-a="syncOpen">☁️ Google Sheet sync: '+(CFG.url?'On':'Off')+'</button><button class="btn ghost" data-a="locSetting">📍 Attach location: '+(state.useLoc?'On':'Off')+'</button><button class="btn ghost" data-a="backup">Backup copy</button><button class="btn ghost" data-a="restore">Restore</button><button class="btn ghost" data-a="tripName">🧳 My trips</button><button class="btn ghost" data-a="newTrip">➕ Start a new trip</button>'+
+   '<div id="menuOut"></div><div style="color:var(--mute);font-size:12px;margin-top:14px">Data is saved in this phone’s browser. Use Backup copy and send it to yourself to keep it safe.</div>');
+}
+function shareText(){
+  var c=calc(),t=[];
+  t.push('🧳 '+(state.trip||'Trip')+' – settlement');
+  t.push('Total spent: '+money(c.total)+' | Per head: '+money(c.n?c.total/c.n:0));t.push('');
+  if(c.pays.length){t.push('Who pays whom:');c.pays.forEach(function(p){t.push('• '+pname(p.from)+' → '+pname(p.to)+': '+money(p.amt))})}else t.push('All settled. Nobody owes anything.');
+  t.push('');t.push('Everyone:');
+  state.people.forEach(function(p){var b=Math.round(c.bal[p.id]*100)/100;t.push('• '+p.name+': paid in '+money(c.put[p.id])+', share '+money(c.share[p.id])+(Math.abs(b)<0.005?' (settled)':b>0?' → gets back '+money(b):' → pays '+money(-b)))});
+  return t.join('\n');
+}
+function showText(host,text,readonly){
+  host.innerHTML='<textarea class="fld" id="outTa" '+(readonly?'readonly':'')+' spellcheck="false"></textarea>';
+  var ta=host.firstChild;ta.value=text;
+  if(readonly){
+    var ok=false;
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast('Copied')},function(){});ok=true}}catch(e){}
+    ta.focus();ta.select();if(!ok)toast('Text selected. Copy it manually');
+  }else{ta.placeholder='Paste backup text here';ta.focus()}
+}
+
+/* quick entry */
+var qCat=null;
+function renderQ(){
+  var b=$('qCatBtn'),c=qCat?catOf(qCat):null,v=$('qIn').value,box=$('qSugg'),list=[];
+  b.textContent=c?c.e+'▾':'🗂️▾';b.style.background=c?c.c+'44':'';
+  if(!/\d/.test(v)){if(v.trim())list=suggFor(qCat,v);else if(qCat)list=suggFor(qCat,'')}
+  box.innerHTML=list.map(function(s){return '<button type="button" class="chip sm" data-a="qsg" data-t="'+esc(s.t)+'" data-c="'+esc(s.cat)+'">'+catOf(s.cat).e+' '+esc(s.t)+'</button>'}).join('');
+  box.classList.toggle('hide',!list.length);
+}
+function openQCat(){
+  openSheet('<div class="grab"></div><div class="sh-head"><h3>Choose category</h3><button class="x" data-a="close" aria-label="Close">✕</button></div><div class="cats">'+
+   CATS.map(function(c){return '<button type="button" class="cat'+(c.n===qCat?' on':'')+'" data-a="qpick" data-v="'+esc(c.n)+'"><span class="ic" style="background:'+c.c+'33">'+c.e+'</span>'+esc(c.n)+'</button>'}).join('')+
+   '</div><button class="btn ghost" data-a="qauto">Auto (detect from text)</button><button class="btn ghost" data-a="qfull">Open full form (paid by, split, date)</button>');
+}
+function quickAdd(txt){
+  txt=txt.trim();if(!txt)return;
+  if(!state.people.length){toast('Add friends in the Friends tab first');state.tab='dost';commit();return}
+  var m=txt.match(/(\d+(?:[.,]\d+)?)(?!.*\d)/);
+  if(!m){toast("Couldn’t find an amount. Try: diesel 3500");return}
+  var amt=parseFloat(m[1].replace(',','.'));
+  var desc=(txt.slice(0,m.index)+' '+txt.slice(m.index+m[0].length)).replace(/[₹]|rs\.?/ig,'').replace(/\s+/g,' ').trim();
+  if(!(amt>0)){toast('Enter a valid amount');return}
+  var cat=qCat||guess(desc);if(!desc)desc=cat;desc=desc.charAt(0).toUpperCase()+desc.slice(1);
+  var paid=state.lastPaid==='pool'||state.people.some(function(p){return p.id===state.lastPaid})?state.lastPaid:'pool';
+  var qid=uid();
+  state.expenses.push({id:qid,cat:cat,desc:desc,amt:amt,paidBy:paid,split:null,date:today()});
+  qCat=null;commit();renderQ();toast(desc+' '+money(amt)+' · '+cat);
+  if(state.useLoc)getLoc(function(loc,err){if(loc)attachLoc(qid,loc);else warnLoc(err)});
+  return true;
+}
+
+/* ---------- Google Sheet sync (Apps Script) ---------- */
+var CKEY=KEY+':cfg',SKEY=KEY+':sync';
+var CFG={url:'',key:''},SYNC={people:{},deposits:{},expenses:{},meta:{}};
+var gen=0,booted=false,busy=false,again=false,stimer=null,SI={st:'off',t:0,err:''};
+try{var c0=JSON.parse(localStorage.getItem(CKEY)||'null');if(c0&&c0.url)CFG={url:String(c0.url),key:String(c0.key||'')}}catch(e){}
+try{var s0=JSON.parse(localStorage.getItem(SKEY)||'null');if(s0&&s0.people)SYNC=s0}catch(e){}
+function saveCfg(){try{localStorage.setItem(CKEY,JSON.stringify(CFG))}catch(e){}}
+function saveSync(){try{localStorage.setItem(SKEY,JSON.stringify(SYNC))}catch(e){}}
+function emptySync(){return {people:{},deposits:{},expenses:{},meta:{}}}
+function nP(p){return {id:String(p.id),name:String(p.name)}}
+function nD(d){return {id:String(d.id),date:String(d.date||''),pid:String(d.pid),amt:+d.amt||0,note:String(d.note||'')}}
+function nE(e){return {id:String(e.id),date:String(e.date||''),cat:String(e.cat||'Misc'),desc:String(e.desc||''),amt:+e.amt||0,paidBy:String(e.paidBy||'pool'),ph:String(e.ph||''),split:(e.split&&e.split.length)?e.split.map(String):null,loc:(e.loc&&isFinite(e.loc.lat)&&isFinite(e.loc.lng))?{lat:+e.loc.lat,lng:+e.loc.lng,acc:+e.loc.acc||0}:null}}
+var NORM={people:nP,deposits:nD,expenses:nE};
+function snapOf(src,meta){
+  var s={people:{},deposits:{},expenses:{},meta:{trip:String(meta.trip||''),holder:String(meta.holder||'')}};
+  ['people','deposits','expenses'].forEach(function(t){(src[t]||[]).forEach(function(r){s[t][String(r.id)]=JSON.stringify(NORM[t](r))})});
+  return s;
+}
+function snapNow(){return snapOf(state,{trip:state.trip,holder:state.holder})}
+function sig(s){return ['people','deposits','expenses'].map(function(t){return Object.keys(s[t]).sort().map(function(k){return k+s[t][k]}).join('|')}).join('##')+'##'+(s.meta.trip||'')+'#'+(s.meta.holder||'')}
+function diff(){
+  var cur=snapNow(),ops=[];
+  ['people','deposits','expenses'].forEach(function(t){
+    Object.keys(cur[t]).forEach(function(id){if(SYNC[t][id]!==cur[t][id])ops.push({t:t,op:'put',r:JSON.parse(cur[t][id])})});
+    Object.keys(SYNC[t]||{}).forEach(function(id){if(!(id in cur[t]))ops.push({t:t,op:'del',id:id})});
+  });
+  ['trip','holder'].forEach(function(k){if(String((SYNC.meta||{})[k]||'')!==cur.meta[k])ops.push({t:'meta',op:'put',k:k,v:cur.meta[k]})});
+  return {ops:ops,cur:cur};
+}
+function setSt(st,err){
+  SI.st=st;if(err!==undefined)SI.err=err;if(st==='ok')SI.t=Date.now();
+  var b=$('syncBtn');if(!b)return;
+  b.classList.toggle('hide',!CFG.url);
+  b.textContent=st==='ok'?'☁️✓':st==='wait'?'☁️…':st==='err'?'☁️⚠':'☁️';
+}
+function applyServer(data){
+  var s=snapOf(data,data.meta||{});
+  if(sig(s)!==sig(snapNow())){
+    state.people=(data.people||[]).map(nP);state.deposits=(data.deposits||[]).map(nD);state.expenses=(data.expenses||[]).map(nE);
+    state.trip=String((data.meta||{}).trip||'');state.holder=(data.meta||{}).holder||null;
+    persist();render();
+  }
+  SYNC=s;saveSync();
+}
+function scheduleSync(){
+  if(!CFG.url||!booted)return;
+  clearTimeout(stimer);stimer=setTimeout(function(){if(diff().ops.length)syncNow()},700);
+}
+function syncNow(){
+  if(!CFG.url){setSt('off');return}
+  if(!booted)return;
+  if(busy){again=true;return}
+  busy=true;setSt('wait');
+  var g=gen,d=diff(),ctl=window.AbortController?new AbortController():null,to=setTimeout(function(){ctl&&ctl.abort()},25000);
+  var post=d.ops.length>0,opts={};
+  if(post)opts={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:CFG.key,ops:d.ops})};
+  if(ctl)opts.signal=ctl.signal;
+  var url=post?CFG.url:CFG.url+(CFG.url.indexOf('?')<0?'?':'&')+'action=all&key='+encodeURIComponent(CFG.key);
+  fetch(url,opts).then(function(r){return r.json()}).then(function(j){
+    clearTimeout(to);if(g!==gen)return;
+    if(!j||!j.ok)throw new Error((j&&j.error)||'The server rejected the request');
+    var changedDuring=sig(snapNow())!==sig(d.cur);
+    if(!changedDuring)applyServer(j.data);
+    else{if(post){SYNC=d.cur;saveSync()}again=true}
+    busy=false;setSt('ok','');
+    if(again){again=false;syncNow()}
+    uploadPhotos();
+  }).catch(function(e){
+    clearTimeout(to);if(g!==gen)return;busy=false;again=false;
+    setSt('err',e&&e.name==='AbortError'?'Timed out (slow connection)':String(e&&e.message||e));
+  });
+}
+function syncText(){
+  var n=CFG.url?diff().ops.length:0;
+  var t=SI.st==='ok'?'Synced ('+new Date(SI.t).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+')':SI.st==='wait'?'Syncing…':SI.st==='err'?'Problem: '+SI.err:CFG.url?'Not synced yet':'Not connected';
+  return t+(n?' · '+n+' changes waiting to upload':'');
+}
+function openSync(){
+  openSheet('<div class="grab"></div><div class="sh-head"><h3>Google Sheet sync</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>'+
+   '<div style="color:var(--mute);font-size:13px">Paste the Web app URL of your Apps Script (Code.gs). Everyone’s phone will then show the same trip data, saved in your Google Sheet.</div>'+
+   '<div class="lbl">Web app URL (ends with /exec)</div><input class="fld" id="sUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(CFG.url)+'" autocomplete="off" autocapitalize="off" spellcheck="false">'+
+   '<div class="lbl">Key (only if you set KEY in Code.gs)</div><input class="fld" id="sKey" value="'+esc(CFG.key)+'" autocomplete="off" autocapitalize="off" spellcheck="false">'+
+   '<div class="err" id="sErr" style="color:var(--mute)">'+esc(syncText())+'</div>'+
+   '<button class="btn" data-a="syncSave">'+(CFG.url?'Save':'Connect')+'</button>'+(CFG.url?'<button class="btn ghost" data-a="syncGo">Sync now</button><button class="btn danger" data-a="syncOff">Disconnect</button>':'')+
+   '<div style="color:var(--mute);font-size:12px;margin-top:14px">On a new phone, enter this URL first (in an empty app) and the existing data will load. Without internet, entries stay on the phone and upload automatically when you’re back online.</div>');
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(ev){
+  var t=ev.target;
+  var tb=t.closest('#tabs button');if(tb){state.tab=tb.dataset.tab;if(state.tab==='map')needFit=true;save();render();window.scrollTo(0,0);return}
+  if(t===$('ov')){closeSheet();return}
+  var b=t.closest('[data-a]');if(!b)return;
+  var a=b.dataset.a,v=b.dataset.v,id=b.dataset.id;
+  switch(a){
+   case 'close':closeSheet();break;
+   case 'tripName':openTrips();break;
+   case 'renameTrip':openTrip();break;
+   case 'newTrip':openNewTrip();break;
+   case 'newTripGo':newTripGo();break;
+   case 'keepPeople':b.classList.toggle('on');break;
+   case 'switchTrip':switchTrip(id);break;
+   case 'delTrip':if(arm(b,'dt'+id)){dropPhotosOf(id);delete TRIPS[id];saveTrips();openTrips();toast('Trip deleted from this phone')}break;
+   case 'menu':openMenu();break;
+   case 'newExp':openExp();break;
+   case 'qcat':openQCat();break;
+   case 'qpick':qCat=v;closeSheet();renderQ();$('qIn').focus();break;
+   case 'qauto':qCat=null;closeSheet();renderQ();break;
+   case 'qfull':
+     var qt=$('qIn').value.trim(),qm=qt.match(/(\d+(?:[.,]\d+)?)(?!.*\d)/),qa='',qd=qt;
+     if(qm){qa=parseFloat(qm[1].replace(',','.'));qd=(qt.slice(0,qm.index)+' '+qt.slice(qm.index+qm[0].length))}
+     qd=qd.replace(/[₹]|rs\.?/ig,'').replace(/\s+/g,' ').trim();qd=qd.charAt(0).toUpperCase()+qd.slice(1);
+     var qc=qCat||(qd?guess(qd):null);
+     $('qIn').value='';qCat=null;renderQ();closeSheet();openExp(null,{cat:qc,amt:qa,desc:qd});break;
+   case 'editExp':openExp(id);break;
+   case 'cat':ed.cat=v;ed.touched=true;setCatUI(v);renderSugg();break;
+   case 'sg':$('xDesc').value=b.dataset.t;ed.cat=b.dataset.c;ed.touched=true;setCatUI(ed.cat);renderSugg();if(!$('xAmt').value)$('xAmt').focus();break;
+   case 'qsg':var qi=$('qIn');qi.value=b.dataset.t+' ';if(qCat&&b.dataset.c)qCat=b.dataset.c;qi.focus();renderQ();$('qSugg').classList.add('hide');break;
+   case 'paid':ed.paid=v;document.querySelectorAll('#xPaid .chip').forEach(function(x){x.classList.toggle('on',x.dataset.v===v)});break;
+   case 'all':ed.all=!ed.all;b.classList.toggle('on',ed.all);$('xSplit').classList.toggle('hide',ed.all);break;
+   case 'sp':var k=ed.split.indexOf(v);if(k>=0)ed.split.splice(k,1);else ed.split.push(v);b.classList.toggle('on',k<0);break;
+   case 'saveExp':saveExp();break;
+   case 'statMode':state.statMode=v;save();render();break;
+   case 'photoTake':$('xCam').click();break;
+   case 'photoPick':$('xGal').click();break;
+   case 'photoRm':ed.photo=null;ed.rmPhoto=true;photoUI();break;
+   case 'locToggle':ed.useLoc=!ed.useLoc;b.classList.toggle('on',ed.useLoc);if(ed.useLoc&&!ed.loc&&ed.st!=='wait')fetchLoc(ed);else locStatus();break;
+   case 'syncOpen':openSync();break;
+   case 'syncSave':
+     var su=$('sUrl').value.trim(),sk=$('sKey').value.trim();
+     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(su)){$('sErr').textContent='The URL must start with https://script.google.com/ (the Web app URL).';$('sErr').style.color='var(--neg)';break}
+     var dupT=Object.keys(TRIPS).some(function(i){return TRIPS[i].cfg&&TRIPS[i].cfg.url===su});
+     if(dupT){$('sErr').textContent='Another saved trip already uses this Sheet. Use a separate Sheet and Web app URL for each trip.';$('sErr').style.color='var(--neg)';break}
+     CFG={url:su,key:sk};saveCfg();SYNC=emptySync();saveSync();setSt('wait','');closeSheet();toast('Sync started');syncNow();break;
+   case 'syncGo':syncNow();$('sErr').textContent='Syncing…';break;
+   case 'syncOff':CFG={url:'',key:''};saveCfg();SYNC=emptySync();saveSync();setSt('off','');closeSheet();toast('Sync turned off. Data on this phone is unchanged.');break;
+   case 'theme':state.theme=effTheme()==='light'?'dark':'light';save();applyTheme();break;
+   case 'themeCycle':state.theme={auto:'dark',dark:'light',light:'auto'}[state.theme];save();applyTheme();b.textContent=themeLabel();break;
+   case 'locSetting':state.useLoc=!state.useLoc;save();b.textContent='📍 Attach location: '+(state.useLoc?'On':'Off');break;
+   case 'flyTo':var mk=markers[id];if(map&&mk){map.setView(mk.getLatLng(),16);mk.openPopup();window.scrollTo(0,0)}break;
+   case 'myLoc':getLoc(function(loc,err){if(!loc){warned=false;warnLoc(err);return}if(!window.L||!map){toast('Try again once the map has opened');return}map.setView([loc.lat,loc.lng],16);L.circleMarker([loc.lat,loc.lng],{radius:9,color:'#fff',weight:3,fillColor:'#3b82f6',fillOpacity:1}).addTo(map).bindPopup('You are here (±'+loc.acc+' m)').openPopup()});break;
+   case 'delExp':if(arm(b,'dx')){delete PH[ed.id];saveP();state.expenses=state.expenses.filter(function(x){return x.id!==ed.id});closeSheet();commit();toast('Deleted')}break;
+   case 'newDep':openDep(id);break;
+   case 'editDep':openDep(null,id);break;
+   case 'dwho':dd.pid=v;b.parentNode.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x===b)});break;
+   case 'saveDep':saveDep();break;
+   case 'delDep':if(arm(b,'dd')){state.deposits=state.deposits.filter(function(x){return x.id!==dd.id});closeSheet();commit();toast('Deleted')}break;
+   case 'editPerson':openPerson(id);break;
+   case 'savePerson':var nm=$('zName').value.trim();if(!nm){$('zErr').textContent='Enter a name.';break}
+     if(state.people.some(function(p){return p.id!==pe&&p.name.toLowerCase()===nm.toLowerCase()})){$('zErr').textContent='That name already exists.';break}
+     state.people.find(function(p){return p.id===pe}).name=nm;closeSheet();commit();break;
+   case 'delPerson':
+     var used=state.deposits.some(function(x){return x.pid===pe})||state.expenses.some(function(x){return x.paidBy===pe||(x.split&&x.split.indexOf(pe)>=0)});
+     if(used){$('zErr').textContent='This friend has deposits or expenses. Remove those entries first.';break}
+     if(arm(b,'dp')){state.people=state.people.filter(function(p){return p.id!==pe});closeSheet();commit()}break;
+   case 'saveTrip':state.trip=$('tName').value.trim();closeSheet();commit();break;
+   case 'copyShare':showText($('shareOut'),shareText(),true);break;
+   case 'copyShare2':showText($('menuOut'),shareText(),true);break;
+   case 'backup':showText($('menuOut'),JSON.stringify(state),true);toast('Save this text somewhere safe');break;
+   case 'restore':
+     var ta=$('outTa');
+     if(!ta||ta.readOnly){showText($('menuOut'),'',false);toast('Paste the backup, then tap Restore again');break}
+     try{var d=JSON.parse(ta.value);if(!d||!Array.isArray(d.people)||!Array.isArray(d.deposits)||!Array.isArray(d.expenses))throw 0;adopt(d);state.tab='entries';closeSheet();commit();toast('Restored')}catch(x){toast("That doesn't look like a valid backup")}
+     break;
+   case 'reset':if(arm(b,'rs')){PH={};saveP();state={trip:'',tab:'entries',people:[],deposits:[],expenses:[],holder:null,lastPaid:'pool',useLoc:state.useLoc,theme:state.theme};needFit=true;closeSheet();commit();toast('New trip started')}break;
+  }
+});
+document.addEventListener('input',function(ev){
+  if(ev.target.id==='xDesc'&&ed){
+    if(!ed.touched){var g=guess(ev.target.value);if(g!==ed.cat&&ev.target.value.trim()){ed.cat=g;setCatUI(g)}}
+    renderSugg();
+  }
+  if(ev.target.id==='qIn')renderQ();
+});
+document.addEventListener('change',function(ev){if(ev.target.id==='holder'){state.holder=ev.target.value;commit()}});
+document.addEventListener('submit',function(ev){
+  ev.preventDefault();
+  if(ev.target.id==='quick'){var i=$('qIn');if(quickAdd(i.value)){i.value=''}renderQ()}
+  else if(ev.target.id==='fPerson'){
+    var v=$('pName').value.trim(),err=$('pErr');err.textContent='';if(!v)return;
+    if(state.people.some(function(p){return p.name.toLowerCase()===v.toLowerCase()})){err.textContent='That name already exists.';return}
+    state.people.push({id:uid(),name:v});$('pName').value='';commit();
+  }
+});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&!$('ov').classList.contains('hide'))closeSheet()});
+
+function boot(){
+  booted=true;setSt(CFG.url?'wait':'off');
+  if(CFG.url)syncNow();
+  setInterval(function(){if(CFG.url&&!document.hidden)syncNow()},20000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG.url)syncNow()});
+  window.addEventListener('online',function(){if(CFG.url)syncNow()});
+}
+var h=window.claude&&window.claude.hot;
+if(h&&h.ready){h.ready(function(d){load();if(!state.people.length&&d&&d.people)adopt(d);render();boot()})}
+else{load();render();boot()}
+})();
+</script>
+</body>
+</html>
